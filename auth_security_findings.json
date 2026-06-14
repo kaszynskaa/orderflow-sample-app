@@ -1,0 +1,92 @@
+[
+  {
+    "id": "SEC-001",
+    "owasp_category": "A02:2021 – Cryptographic Failures",
+    "severity": "CRITICAL",
+    "location": "auth/auth.py:33",
+    "title": "MD5 used for password hashing",
+    "description": "Passwords are hashed with MD5 (`hashlib.md5`), which is a fast, cryptographically broken algorithm entirely unsuitable for password storage. An attacker who obtains the hash store can recover plain-text passwords via rainbow tables or GPU-accelerated brute force in seconds.",
+    "recommendation": "Replace MD5 password hashing with a purpose-built, slow KDF such as `bcrypt`, `argon2-id`, or `scrypt`. Never use a general-purpose hash function (MD5, SHA-1, SHA-256) for password storage."
+  },
+  {
+    "id": "SEC-002",
+    "owasp_category": "A02:2021 – Cryptographic Failures",
+    "severity": "CRITICAL",
+    "location": "auth/auth.py:83",
+    "title": "MD5 used for session token generation",
+    "description": "Session tokens are produced by MD5-hashing a predictable string composed of `user_id`, `time.time()`, and the hardcoded `SECRET_KEY`. MD5 is not a cryptographically secure PRNG, and the low-entropy input makes tokens susceptible to prediction or brute-force enumeration.",
+    "recommendation": "Generate session tokens using `secrets.token_urlsafe(32)` or `secrets.token_hex(32)`, which draw from the OS CSPRNG and produce unpredictable, high-entropy values."
+  },
+  {
+    "id": "SEC-003",
+    "owasp_category": "A02:2021 – Cryptographic Failures",
+    "severity": "HIGH",
+    "location": "auth/auth.py:82",
+    "title": "Token entropy depends on predictable time value",
+    "description": "The raw string passed to MD5 for token generation includes `time.time()`, which is a low-resolution, predictable floating-point value. An attacker who knows the approximate login time and the leaked `SECRET_KEY` can reconstruct candidate tokens trivially.",
+    "recommendation": "Remove time-based and deterministic inputs from token generation entirely; use a CSPRNG (e.g. `secrets.token_urlsafe`) so the output is independent of observable state."
+  },
+  {
+    "id": "SEC-004",
+    "owasp_category": "A09:2021 – Security Logging and Monitoring Failures",
+    "severity": "CRITICAL",
+    "location": "auth/auth.py:39",
+    "title": "Plain-text password written to application log",
+    "description": "On a failed login the `logger.warning` call interpolates the raw `password` argument directly into the log message. This exposes user credentials in log files, log aggregation services, and any system that processes or ships application logs.",
+    "recommendation": "Remove the `password` variable from the log message entirely. Log only the username (or a hashed/truncated form) and the failure event, never any credential material."
+  },
+  {
+    "id": "SEC-005",
+    "owasp_category": "A07:2021 – Identification and Authentication Failures",
+    "severity": "HIGH",
+    "location": "auth/auth.py:18",
+    "title": "Secret key hardcoded in source code",
+    "description": "`SECRET_KEY` is a string literal committed directly in the source file. Anyone with read access to the repository or the deployed binary can extract it, undermining any security property the key is intended to provide for token generation.",
+    "recommendation": "Load the secret from an environment variable (e.g. `os.environ['AUTH_SECRET_KEY']`) and raise a startup error if it is absent. Rotate the key immediately if the repository has been shared or is public."
+  },
+  {
+    "id": "SEC-006",
+    "owasp_category": "A07:2021 – Identification and Authentication Failures",
+    "severity": "HIGH",
+    "location": "auth/auth.py:47-52",
+    "title": "Sessions never expire — no timeout enforced",
+    "description": "`validate_session` performs no expiry check against the `created_at` timestamp stored in the session dict. A token issued on first login remains valid indefinitely, allowing stolen tokens to be replayed without time limit.",
+    "recommendation": "Compare `time.time() - session['created_at']` against a configurable maximum session lifetime (e.g. 3600 seconds) inside `validate_session` and return `None` for expired sessions; also expire sessions on logout by design."
+  },
+  {
+    "id": "SEC-007",
+    "owasp_category": "A07:2021 – Identification and Authentication Failures",
+    "severity": "MEDIUM",
+    "location": "auth/auth.py:21-44",
+    "title": "No input validation on username or password",
+    "description": "The `login` function accepts any string for `username` and `password` without checking for empty values, excessive length, or null bytes. Passing an empty-string username currently returns a fabricated stub user, potentially allowing authentication bypass in non-stub implementations.",
+    "recommendation": "Validate that `username` and `password` are non-empty, within a reasonable maximum length (e.g. 256 characters), and reject early with a generic failure response before performing any hash comparison or lookup."
+  },
+  {
+    "id": "SEC-008",
+    "owasp_category": "A07:2021 – Identification and Authentication Failures",
+    "severity": "MEDIUM",
+    "location": "auth/auth.py:69",
+    "title": "Bearer prefix stripping allows malformed Authorization headers",
+    "description": "`str.replace('Bearer ', '')` will strip every occurrence of the substring `Bearer ` from the header value, not just a leading prefix. A header value such as `Bearer Bearer <token>` would also be partially processed, and a raw token submitted without the prefix would be passed directly to `validate_session`.",
+    "recommendation": "Parse the Authorization header strictly: split on a single space, verify the scheme is exactly `Bearer`, and reject the request immediately if the format does not match."
+  },
+  {
+    "id": "SEC-009",
+    "owasp_category": "A05:2021 – Security Misconfiguration",
+    "severity": "HIGH",
+    "location": "auth/auth.py:86-94",
+    "title": "Stub always returns a valid user for any username",
+    "description": "`_get_user_by_username` returns a populated user dict for every input, including empty strings and non-existent usernames. While documented as a stub, the function is on the authentication critical path; any failure to replace it before deployment means all login attempts succeed.",
+    "recommendation": "Add a clear `raise NotImplementedError` or an assertion guard that fails loudly in non-test environments, ensuring the stub cannot silently pass in production code paths."
+  },
+  {
+    "id": "SEC-010",
+    "owasp_category": "A04:2021 – Insecure Design",
+    "severity": "MEDIUM",
+    "location": "auth/auth.py:63-75",
+    "title": "require_auth decorator provides no scope or role enforcement",
+    "description": "The `require_auth` decorator verifies only that a valid session token exists and populates `request.user_id`; it enforces no authorization scopes, roles, or resource ownership. Any authenticated user is implicitly authorized for any decorated route.",
+    "recommendation": "Extend the decorator to accept optional scope or role arguments and verify the session payload contains the required permissions before invoking the wrapped handler."
+  }
+]

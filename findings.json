@@ -1,0 +1,83 @@
+[
+  {
+    "id": "SEC-001",
+    "owasp_category": "A02:2021 – Cryptographic Failures",
+    "severity": "CRITICAL",
+    "location": "payments/processor.py:14",
+    "title": "Hardcoded live Stripe API key in source code",
+    "description": "The live Stripe secret key 'sk_live_HARDCODED_KEY_12345' is hardcoded as a module-level constant. Any developer, log aggregator, or repository with access to this file can read and misuse the key to initiate charges or refunds against real customer accounts.",
+    "recommendation": "Remove the hardcoded value immediately and load the key exclusively from an environment variable (e.g., os.environ['STRIPE_API_KEY']). Rotate the exposed key in the Stripe dashboard."
+  },
+  {
+    "id": "SEC-002",
+    "owasp_category": "A03:2021 – Injection",
+    "severity": "CRITICAL",
+    "location": "payments/processor.py:59",
+    "title": "SQL injection via f-string in record_transaction INSERT",
+    "description": "The INSERT statement is built using an f-string that interpolates user-controlled values (user_id, amount, charge_id) directly into the SQL string. An attacker supplying a crafted user_id or charge_id can break out of the string literal and execute arbitrary SQL.",
+    "recommendation": "Replace the f-string query with a parameterised statement (e.g., cursor.execute('INSERT INTO transactions VALUES (?, ?, ?)', (user_id, amount, charge_id))) so that user input is never interpreted as SQL syntax."
+  },
+  {
+    "id": "SEC-003",
+    "owasp_category": "A03:2021 – Injection",
+    "severity": "CRITICAL",
+    "location": "payments/processor.py:81",
+    "title": "SQL injection via f-string in get_payment_history SELECT",
+    "description": "The SELECT query is constructed by directly interpolating user_id into an f-string. A malicious user_id value (e.g., ' OR '1'='1) can manipulate the WHERE clause to return records belonging to other users or dump the entire transactions table.",
+    "recommendation": "Use a parameterised query (e.g., cursor.execute('SELECT * FROM transactions WHERE user_id = ?', (user_id,))) to prevent injection. Never interpolate untrusted input into SQL strings."
+  },
+  {
+    "id": "SEC-004",
+    "owasp_category": "A01:2021 – Broken Access Control",
+    "severity": "HIGH",
+    "location": "payments/processor.py:64-73",
+    "title": "No authorization check before issuing refunds",
+    "description": "refund_payment accepts any charge_id and immediately forwards a refund request to Stripe with no verification that the caller owns or is authorised to refund the charge. Any authenticated or unauthenticated caller can refund any charge ID they know.",
+    "recommendation": "Before issuing the refund, verify that the charge_id belongs to the requesting user by looking up the transaction record and comparing owner identity. Reject the request if the caller is not the owner or an authorised admin."
+  },
+  {
+    "id": "SEC-005",
+    "owasp_category": "A04:2021 – Insecure Design",
+    "severity": "HIGH",
+    "location": "payments/processor.py:18-50",
+    "title": "No input validation on payment amount or currency",
+    "description": "process_payment performs no validation on amount (which can be zero, negative, or non-numeric) or currency before constructing the Stripe payload. A negative or zero-amount charge could result in unintended credits, bypassed payment gates, or unexpected Stripe API errors that expose internal details.",
+    "recommendation": "At the module boundary, assert that amount is a positive number greater than zero and that currency matches a known ISO 4217 code before constructing the payload. Raise a descriptive ValueError for invalid inputs rather than forwarding them to Stripe."
+  },
+  {
+    "id": "SEC-006",
+    "owasp_category": "A09:2021 – Security Logging and Monitoring Failures",
+    "severity": "HIGH",
+    "location": "payments/processor.py:60",
+    "title": "Full SQL INSERT query logged, exposing sensitive data",
+    "description": "record_transaction logs the entire INSERT query string at INFO level, which includes user_id, the transaction amount, and charge_id. Depending on the transactions table schema, this log line may also contain card tokens or other PII, persisting sensitive data in plain-text log files.",
+    "recommendation": "Remove or redact the log statement so that it records only non-sensitive metadata (e.g., a hashed user identifier and a success flag) rather than the full query string containing financial and identity data."
+  },
+  {
+    "id": "SEC-007",
+    "owasp_category": "A03:2021 – Injection",
+    "severity": "HIGH",
+    "location": "payments/processor.py:96",
+    "title": "Full SQL query logged at DEBUG level via _execute_query",
+    "description": "_execute_query logs the raw SQL string (including all interpolated user-supplied values) at DEBUG level. In environments where DEBUG logging is enabled, this compounds the SQL injection risk by persisting attacker-controlled content in log files.",
+    "recommendation": "Log only a sanitised summary (e.g., the query template without bound values) or remove the SQL debug log entirely. Never log query strings that contain user-supplied input."
+  },
+  {
+    "id": "SEC-008",
+    "owasp_category": "A02:2021 – Cryptographic Failures",
+    "severity": "MEDIUM",
+    "location": "payments/processor.py:76-83",
+    "title": "get_payment_history returns all columns including PII fields",
+    "description": "The SELECT * query returns every column from the transactions table—including fields such as card_last4 and email noted in the docstring—and the raw rows are passed directly back to the caller without filtering. This over-fetches sensitive data and widens the blast radius if the return value is logged or serialised improperly upstream.",
+    "recommendation": "Replace SELECT * with an explicit column list limited to the fields the caller actually needs. Strip or mask any PII fields (e.g., card_last4, email) before returning the result set."
+  },
+  {
+    "id": "SEC-009",
+    "owasp_category": "A04:2021 – Insecure Design",
+    "severity": "MEDIUM",
+    "location": "payments/processor.py:53-61",
+    "title": "record_transaction does not validate charge_id before write",
+    "description": "The docstring explicitly notes that charge_id is not validated for non-null before the INSERT is executed. A null or empty charge_id could result in orphaned transaction records with no linkable Stripe charge, making reconciliation impossible and potentially masking failed payment events stored as successful ones.",
+    "recommendation": "Add a guard at the top of record_transaction that raises a ValueError if charge_id is None or an empty string, ensuring only legitimate Stripe charge IDs are persisted."
+  }
+]

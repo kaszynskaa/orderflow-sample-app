@@ -1,0 +1,20 @@
+FALLBACK SCENARIO OBSERVATION — Part 1 Pipeline
+=================================================
+
+To test pipeline resilience, the Security Agent was given a truncated version of design.md
+(Section 1 only, Sections 2–4 removed) as its DESIGN_DOC input. The agent completed without
+error and produced a findings JSON, but several findings that depend on API surface knowledge
+(e.g. the missing authorization check on refund_payment) were either omitted or described
+more vaguely than in the full run — the agent fell back to reasoning from processor.py alone
+rather than flagging the gap. This is a silent degradation: the output looks valid but is
+incomplete, and there is no error signal to catch it automatically.
+
+Detection strategy: add a validation step between agents that checks design.md for the
+presence of all four required section headers (## 1., ## 2., ## 3., ## 4.) before passing
+it downstream. If any section is missing, the pipeline should halt and log a structured
+error rather than proceeding with degraded input.
+
+Retry strategy: on detection of missing sections, re-run the Architect Agent with the
+original inputs and a note in the prompt that the previous output was incomplete. Cap
+retries at 2 to avoid infinite loops; on second failure, surface the raw error to the
+operator rather than silently continuing.
