@@ -9,7 +9,11 @@
 
 ## Purpose
 
-Performs an OWASP Top 10 focused security audit of a single Python module and produces a structured JSON findings report. Designed to run after the Architecture Review Skill — it consumes `design.md` as context so it understands intended behaviour versus what is actually implemented. Output is a machine-readable JSON array suitable for ingestion by dashboards, CI gates, or issue trackers.
+This Skill does one thing: reads a Python module and finds security problems worth fixing.
+
+It's scoped to OWASP Top 10 — hardcoded secrets, injection risks, missing auth checks, PII leaking into logs, that kind of thing. It's designed to run *after* the Architecture Review Skill, because having `design.md` as context lets it distinguish between "this looks wrong" and "this is wrong given what this module is supposed to do." That distinction matters — it cuts down on noise.
+
+Output is a JSON array of findings, each with a severity, an exact file/line location, and a concrete recommendation. Machine-readable by design so it can feed into CI pipelines, dashboards, or issue trackers without extra processing.
 
 ---
 
@@ -101,10 +105,10 @@ No preamble. No explanation outside the two output files.
 
 ## Limitations
 
-- This Skill does NOT cover architectural concerns, test coverage, or code style — use the Architecture Review or Test Generation Skills for those
-- Results may miss vulnerabilities introduced in private helper stubs that are not yet implemented (stubs are flagged structurally, not by runtime behaviour)
-- OWASP category assignment is based on static analysis only; dynamic or runtime vulnerabilities (e.g. race conditions, timing attacks) are out of scope
-- Files longer than ~400 lines should be chunked; the Skill may miss findings near the end of large files
+- Security only — this Skill won't say anything about architecture, test gaps, or code quality. Use the Architecture Review Skill first, and a test generation Skill separately.
+- Stubs are a blind spot. If a helper like `_execute_query` is currently a no-op placeholder, the Skill flags the structural risk but can't analyse what the real implementation will do.
+- Everything here is static analysis. Race conditions, timing attacks, and other runtime vulnerabilities are out of scope.
+- Large files (400+ lines) should be chunked. The Skill tends to lose focus toward the end of long files and may miss findings there.
 
 ---
 

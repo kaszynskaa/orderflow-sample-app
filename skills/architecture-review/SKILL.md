@@ -9,7 +9,11 @@
 
 ## Purpose
 
-Produces a structured architectural design document for a single Python module. Use this Skill before a security or test review — its output (`design.md`) serves as the input context for downstream agents. It maps module boundaries, public API surface, internal data flow, and external dependencies without touching implementation code.
+Before you can usefully review a module for security issues or missing tests, you need to understand what it's actually supposed to do. That's what this Skill is for.
+
+It reads a single Python module and produces a structured design document covering four things: what the module owns (and what it doesn't), every public function with its inputs and outputs, how data flows through it end-to-end, and what external systems or libraries it depends on.
+
+Run this first. The output feeds directly into the Security Audit Skill — it gives the security agent the intent of the code, not just the code itself, which makes the findings much sharper.
 
 ---
 
@@ -118,9 +122,9 @@ Caller → build payload → _call_stripe_api → record_transaction → return 
 
 ## Limitations
 
-- This Skill does NOT cover security vulnerabilities, test coverage, or code quality — use the Security Audit or Test Generation Skills for those
-- Results may be incomplete on files longer than ~500 lines — chunk the file and re-run per logical section
-- Private helper functions are described by their public callers only; the Skill does not document internal implementation details of helpers
+- This Skill only covers architecture — it won't catch security issues or missing tests. Run the Security Audit Skill after this one.
+- On files longer than ~500 lines the output can get shallow. If a module is big, split it into logical sections and run the Skill on each separately.
+- Private helpers (`_underscore` functions) are described only through the lens of their public callers. The Skill won't dig into their internals unless they're doing something architecturally significant.
 
 ---
 
